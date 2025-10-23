@@ -1,0 +1,312 @@
+---
+title: "AD plasma proteomics EBlasso & EBEN Results"
+author: "Amy Tsurumi"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+
+library(stringr)
+library(readxl)
+library(tidyr)
+library(EBglmnet)
+library(pROC)
+library(epiR)
+library(ggplot2)
+
+```
+
+```{r}
+#Load the data and preprocess
+
+edit_name <- function(x) {
+  x <- gsub("-", "_", x)
+  x <- gsub("\\(", "_", x)
+  x <- gsub(" ", "", x)
+  x <- gsub("\\)", "", x)
+  return(x)
+}
+
+trainset <- data.frame(read_excel("AD_plasma_protein.xlsx"))
+trainset <- trainset[,order(colnames(trainset))]
+row.names(trainset) <- trainset$CLASS
+trainset <- subset(trainset, select=-CLASS)
+row.names(trainset) <- edit_name(row.names(trainset))
+
+testset <- data.frame(read_excel("AD_plasma_protein_test.xlsx"))
+testset <- testset[,order(colnames(testset))]
+row.names(testset) <- testset$CLASS
+testset <- subset(testset, select=-CLASS)
+row.names(testset) <- edit_name(row.names(testset))
+
+trainset.t <- t(trainset)
+testset.t <- t(testset)
+
+trainset.AC.01 <- ifelse(substring(colnames(trainset), 1,1)=="A", 1, 0)
+```
+
+# EBlasso results
+
+```{r}
+#Run EBlasso, evaluate model, calculate predicted probabilities
+
+set.seed(396)
+cv.EBglmnet.lasso <- cv.EBglmnet(trainset.t, trainset.AC.01, family="binomial", prior="lasso", nfolds = 5)
+cv.EBglmnet.lasso$`optimal hyperparameter`
+
+EBlasso.fit.res <- data.frame(cv.EBglmnet.lasso$fit)
+
+(EBlasso.fit.res$coef.names <- colnames(trainset.t)[EBlasso.fit.res$predictor])
+
+train.picked.lasso <- data.frame(trainset.t)[,EBlasso.fit.res$coef.names]
+train.picked.lasso$ACstatus <- relevel(factor(substring(row.names(train.picked.lasso), 1,1)), ref="C")
+
+glm.lasso <- glm(ACstatus ~ ., family=binomial(link = "logit"), data=train.picked.lasso)
+summary(glm.lasso)
+
+train.picked.lasso$pred.probs <- glm.lasso$fitted.values
+train.picked.lasso$ACstatus.01 <- glm.lasso$y
+
+test.picked.lasso <- data.frame(testset.t)[,EBlasso.fit.res$coef.names]
+test.picked.lasso$ACstatus <- relevel(factor(substring(row.names(test.picked.lasso), 1,1)), ref="C")
+
+test.picked.lasso$pred.probs <- predict(glm.lasso, type="response", new=test.picked.lasso)
+test.picked.lasso$ACstatus.01 <- ifelse(substring(row.names(test.picked.lasso), 1,1)=="A", 1, 0)
+
+```
+
+```{r, results='hold'}
+#Evaluate ROC curves on the training set and test set 
+
+roc.train_lasso <- roc(train.picked.lasso$ACstatus.01, train.picked.lasso$pred.probs)
+roc.test_lasso <- roc(test.picked.lasso$ACstatus.01, test.picked.lasso$pred.probs)
+
+print(auc(roc.train_lasso))
+print(ci.auc(roc.train_lasso))
+
+print(auc(roc.test_lasso))
+print(ci.auc(roc.test_lasso))
+
+```
+```{r}
+#Plot the training set and test set ROC curves for the figure
+
+plot(roc.train_lasso, col = "black", lty = 1)
+plot(roc.test_lasso, col = "red", lty = 1, add=TRUE)
+```
+
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the training set
+
+train.picked.lasso$pred.outcome <-ifelse(train.picked.lasso$pred.probs > 0.5, "A", "C")
+
+cont.lasso.train <- table(train.picked.lasso$pred.outcome, factor(train.picked.lasso$ACstatus, levels = c("A","C")))
+
+epi.tests(cont.lasso.train, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the test set
+
+test.picked.lasso$pred.outcome <-ifelse(test.picked.lasso$pred.probs > 0.5, "A", "C")
+cont.lasso.test <- table(test.picked.lasso$pred.outcome, factor(test.picked.lasso$ACstatus, levels = c("A","C")))
+
+epi.tests(cont.lasso.test, method = "exact", digits = 3, conf.level = 0.95)
+```
+```{r}
+#Plot the Coefficient Estimates and 95% CI
+
+coef.plot_lasso <- data.frame(coef.names = names(glm.lasso$coefficients),
+                              coef.est = glm.lasso$coefficients,
+                              coef.est.lower = confint.default(glm.lasso)[,1],
+                              coef.est.upper = confint.default(glm.lasso)[,2])
+
+coef.plot_lasso <- coef.plot_lasso[2:nrow(coef.plot_lasso),]
+
+coef.plot_lasso$coef.names <- factor(coef.plot_lasso$coef.names, levels=rev(sort(coef.plot_lasso$coef.names)))
+
+ggplot(coef.plot_lasso, aes(x = coef.names, y = coef.est, ymin = -6, ymax = 6)) +
+  geom_hline(yintercept = 0, lty = 2, linewidth = 1, color = "red") +  
+  geom_errorbar(aes(ymin = coef.est.lower, ymax = coef.est.upper), width = 0.5, linewidth = 1) +
+  facet_wrap(~"EBLasso") +
+  coord_flip() + 
+  geom_point(shape = 15, size = 2) + 
+  xlab("") + ylab("Coefficient Estimate [95% CI]") +
+  theme(strip.background = element_rect(fill = "lightgray"),
+        strip.text = element_text(color = "black", size = rel(1.1)))
+```
+
+
+# EBEN results
+
+```{r}
+#Run EBEN, evaluate model, calculate predicted probabilities
+
+set.seed(396)
+cv.EBglmnet.en <- cv.EBglmnet(trainset.t, trainset.AC.01, family="binomial", prior="elastic net", nfolds = 5)
+cv.EBglmnet.en$`optimal hyperparameter`
+
+EBen.fit.res <- data.frame(cv.EBglmnet.en$fit)
+
+(EBen.fit.res$coef.names <- colnames(trainset.t)[EBen.fit.res$predictor])
+
+train.picked.en <- data.frame(trainset.t)[,EBen.fit.res$coef.names]
+train.picked.en$ACstatus <- relevel(factor(substring(row.names(train.picked.en), 1,1)), ref="C")
+
+glm.en <- glm(ACstatus ~ ., family=binomial(link = "logit"), data=train.picked.en)
+summary(glm.en)
+
+train.picked.en$pred.probs <- glm.en$fitted.values
+train.picked.en$ACstatus.01 <- glm.en$y
+
+test.picked.en <- data.frame(testset.t)[,EBen.fit.res$coef.names]
+test.picked.en$ACstatus <- relevel(factor(substring(row.names(test.picked.en), 1,1)), ref="C")
+
+test.picked.en$pred.probs <- predict(glm.en, type="response", new=test.picked.en)
+test.picked.en$ACstatus.01 <- ifelse(substring(row.names(test.picked.en), 1,1)=="A", 1, 0)
+```
+
+```{r, results='hold'}
+#Evaluate ROC curves on the training set and test set 
+
+roc.train_en <- roc(train.picked.en$ACstatus.01, train.picked.en$pred.probs)
+roc.test_en <- roc(test.picked.en$ACstatus.01, test.picked.en$pred.probs)
+
+print(auc(roc.train_en))
+print(ci.auc(roc.train_en))
+
+print(auc(roc.test_en))
+print(ci.auc(roc.test_en))
+```
+
+```{r}
+#Plot the training set and test set ROC curves for the figure
+
+plot(roc.train_en, col = "black", lty = 1)
+plot(roc.test_en, col = "red", lty = 1, add=TRUE)
+```
+
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the training set
+
+train.picked.en$pred.outcome <-ifelse(train.picked.en$pred.probs > 0.5, "A", "C")
+cont.en.train <- table(train.picked.en$pred.outcome, factor(train.picked.en$ACstatus, levels = c("A","C")))
+
+epi.tests(cont.en.train, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the test set
+
+test.picked.en$pred.outcome <-ifelse(test.picked.en$pred.probs > 0.5, "A", "C")
+cont.en.test <- table(test.picked.en$pred.outcome, factor(test.picked.en$ACstatus, levels = c("A","C")))
+
+epi.tests(cont.en.test, method = "exact", digits = 3, conf.level = 0.95)
+```
+
+```{r}
+#Plot the Coefficient Estimates and 95% CI
+
+coef.plot_en <- data.frame(coef.names = names(glm.en$coefficients),
+                              coef.est = glm.en$coefficients,
+                              coef.est.lower = confint.default(glm.en)[,1],
+                              coef.est.upper = confint.default(glm.en)[,2])
+
+coef.plot_en <- coef.plot_en[2:nrow(coef.plot_en),]
+
+coef.plot_en$coef.names <- factor(coef.plot_en$coef.names, levels=rev(sort(coef.plot_en$coef.names)))
+
+ggplot(coef.plot_en, aes(x = coef.names, y = coef.est, ymin = -10, ymax = 10)) +
+  geom_hline(yintercept = 0, lty = 2, linewidth = 1, color = "red") +
+  geom_errorbar(aes(ymin = coef.est.lower, ymax = coef.est.upper), width = 0.5, linewidth = 1) +
+  facet_wrap(~"EBEN") +
+  coord_flip() + 
+  geom_point(shape = 15, size = 2) + 
+  xlab("") + ylab("Coefficient Estimate [95% CI]") +
+  theme(strip.background = element_rect(fill = "lightgray"),
+        strip.text = element_text(color = "black", size = rel(1.1)))
+```
+
+# MCI prediction
+
+```{r}
+#Load the data and preprocess
+
+MCI <- data.frame(read_excel("AD_plasma_protein_MCI.xlsx"))
+MCI <- MCI[,order(colnames(MCI))]
+row.names(MCI) <- MCI$CLASS
+MCI <- subset(MCI, select=-CLASS)
+row.names(MCI) <- edit_name(row.names(MCI))
+
+MCI.t <- t(MCI)
+```
+
+```{r}
+#Apply the EBlasso model to make predictions
+
+MCI.picked.lasso <- data.frame(MCI.t)[,EBlasso.fit.res$coef.names]
+
+MCI.picked.lasso$pred.probs <- predict(glm.lasso, type="response", new=MCI.picked.lasso)
+
+MCI.picked.lasso$pred.outcome <-ifelse(MCI.picked.lasso$pred.probs > 0.5, "A", "C")
+
+View(MCI.picked.lasso)
+```
+
+
+```{r}
+#Apply the EBEN model to make predictions
+
+MCI.picked.en <- data.frame(MCI.t)[,EBen.fit.res$coef.names]
+
+MCI.picked.en$pred.probs <- predict(glm.en, type="response", new=MCI.picked.en)
+
+MCI.picked.en$pred.outcome <-ifelse(MCI.picked.en$pred.probs > 0.5, "A", "C")
+
+View(MCI.picked.en)
+
+```
+
+# OD prediction
+
+```{r}
+#Load the data and preprocess
+
+OD <- data.frame(read_excel("AD_plasma_protein_testOD.xlsx"))
+OD <- OD[,order(colnames(OD))]
+row.names(OD) <- OD$CLASS
+OD <- subset(OD, select=-CLASS)
+row.names(OD) <- edit_name(row.names(OD))
+
+OD.t <- t(OD)
+```
+
+```{r}
+#Apply the EBlasso model to make predictions
+
+OD.picked.lasso <- data.frame(OD.t)[,EBlasso.fit.res$coef.names]
+
+OD.picked.lasso$pred.probs <- predict(glm.lasso, type="response", new=OD.picked.lasso)
+
+OD.picked.lasso$pred.outcome <-ifelse(OD.picked.lasso$pred.probs > 0.5, "A", "C")
+
+View(OD.picked.lasso)
+```
+
+
+```{r}
+#Apply the EBEN model to make predictions
+
+OD.picked.en <- data.frame(OD.t)[,EBen.fit.res$coef.names]
+
+OD.picked.en$pred.probs <- predict(glm.lasso, type="response", new=OD.picked.en)
+
+OD.picked.en$pred.outcome <-ifelse(OD.picked.en$pred.probs > 0.5, "A", "C")
+
+View(OD.picked.en)
+```
+
+```{r}
+sessionInfo()
+```
