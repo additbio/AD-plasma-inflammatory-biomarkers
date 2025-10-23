@@ -1,0 +1,205 @@
+---
+title: "ADprot_ROCcurves_xgb_lgbm_tabnet_tabpfn"
+author: "Amy Tsurumi"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+
+library(readr)
+library(tidyr)
+library(pROC)
+library(epiR)
+
+```
+
+```{r, message=FALSE}
+#Load the results obtained from Python
+
+trainset_predprobs_xgb_lgbm_tabnet_tabpfn <- read_csv("trainset_predprobs_xgb_lgbm_tabnet_tabpfn.csv")
+
+testset_predprobs_xgb_lgbm_tabnet_tabpfn <- read_csv("testset_predprobs_xgb_lgbm_tabnet_tabpfn.csv")
+
+trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01 <- ifelse(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_training=="A", 1, 0)
+
+testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01 <- ifelse(testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_test=="A", 1, 0)
+
+```
+
+# XGBoost model assessment
+
+```{r, results='hold'}
+#Evaluate ROC curves on the training set and test set 
+
+roc.train_XGB <- roc(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01, trainset_predprobs_xgb_lgbm_tabnet_tabpfn$XGB_training)
+
+roc.test_XGB <- roc(testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01, testset_predprobs_xgb_lgbm_tabnet_tabpfn$XGB_test)
+
+print(auc(roc.train_XGB))
+print(ci.auc(roc.train_XGB))
+
+print(auc(roc.test_XGB))
+print(ci.auc(roc.test_XGB))
+
+```
+```{r}
+#Plot the training set and test set ROC curves for the figure
+
+plot(roc.train_XGB, col = "black", lty = 1)
+plot(roc.test_XGB, col = "red", lty = 1, add=TRUE)
+```
+
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the training set
+
+XGB.pred.outcome.train <-ifelse(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$XGB_training > 0.5, "A", "C")
+
+cont.XGB.train <- table(XGB.pred.outcome.train, factor(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_training, levels = c("A","C")))
+
+epi.tests(cont.XGB.train, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the test set
+
+XGB.pred.outcome.test <-ifelse(testset_predprobs_xgb_lgbm_tabnet_tabpfn$XGB_test > 0.5, "A", "C")
+
+cont.XGB.test <- table(XGB.pred.outcome.test, factor(testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_test, levels = c("A","C")))
+
+epi.tests(cont.XGB.test, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+# LightGBM model assessment
+
+```{r, results='hold'}
+#Evaluate ROC curves on the training set and test set 
+
+roc.train_LGBM <- roc(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01, trainset_predprobs_xgb_lgbm_tabnet_tabpfn$LGBM_training)
+
+roc.test_LGBM <- roc(testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01, testset_predprobs_xgb_lgbm_tabnet_tabpfn$LGBM_test)
+
+print(auc(roc.train_LGBM))
+print(ci.auc(roc.train_LGBM))
+
+print(auc(roc.test_LGBM))
+print(ci.auc(roc.test_LGBM))
+
+```
+```{r}
+#Plot the training set and test set ROC curves for the figure
+
+plot(roc.train_LGBM, col = "black", lty = 1)
+plot(roc.test_LGBM, col = "red", lty = 1, add=TRUE)
+```
+
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the training set
+
+LGBM.pred.outcome.train <-ifelse(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$LGBM_training > 0.5, "A", "C")
+
+cont.LGBM.train <- table(LGBM.pred.outcome.train, factor(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_training, levels = c("A","C")))
+
+epi.tests(cont.LGBM.train, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the test set
+
+LGBM.pred.outcome.test <-ifelse(testset_predprobs_xgb_lgbm_tabnet_tabpfn$LGBM_test > 0.5, "A", "C")
+
+cont.LGBM.test <- table(LGBM.pred.outcome.test, factor(testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_test, levels = c("A","C")))
+
+epi.tests(cont.LGBM.test, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+# TabNet model assessment
+
+```{r, results='hold'}
+#Evaluate ROC curves on the training set and test set 
+
+roc.train_TabNet <- roc(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01, trainset_predprobs_xgb_lgbm_tabnet_tabpfn$TabNet_training)
+
+roc.test_TabNet <- roc(testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01, testset_predprobs_xgb_lgbm_tabnet_tabpfn$TabNet_test)
+
+print(auc(roc.train_TabNet))
+print(ci.auc(roc.train_TabNet))
+
+print(auc(roc.test_TabNet))
+print(ci.auc(roc.test_TabNet))
+
+```
+```{r}
+#Plot the training set and test set ROC curves for the figure
+
+plot(roc.train_TabNet, col = "black", lty = 1)
+plot(roc.test_TabNet, col = "red", lty = 1, add=TRUE)
+```
+
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the training set
+
+TabNet.pred.outcome.train <-ifelse(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$TabNet_training > 0.5, "A", "C")
+
+cont.TabNet.train <- table(TabNet.pred.outcome.train, factor(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_training, levels = c("A","C")))
+
+epi.tests(cont.TabNet.train, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the test set
+
+TabNet.pred.outcome.test <-ifelse(testset_predprobs_xgb_lgbm_tabnet_tabpfn$TabNet_test > 0.5, "A", "C")
+
+cont.TabNet.test <- table(TabNet.pred.outcome.test, factor(testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_test, levels = c("A","C")))
+
+epi.tests(cont.TabNet.test, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+# TabPFN model assessment
+
+```{r, results='hold'}
+#Evaluate ROC curves on the training set and test set 
+
+roc.train_TabPFN <- roc(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01, trainset_predprobs_xgb_lgbm_tabnet_tabpfn$TabPFN_training)
+
+roc.test_TabPFN <- roc(testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome.01, testset_predprobs_xgb_lgbm_tabnet_tabpfn$TabPFN_test)
+
+print(auc(roc.train_TabPFN))
+print(ci.auc(roc.train_TabPFN))
+
+print(auc(roc.test_TabPFN))
+print(ci.auc(roc.test_TabPFN))
+
+```
+```{r}
+#Plot the training set and test set ROC curves for the figure
+
+plot(roc.train_TabPFN, col = "black", lty = 1)
+plot(roc.test_TabPFN, col = "red", lty = 1, add=TRUE)
+```
+
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the training set
+
+TabPFN.pred.outcome.train <-ifelse(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$TabPFN_training > 0.5, "A", "C")
+
+cont.TabPFN.train <- table(TabPFN.pred.outcome.train, factor(trainset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_training, levels = c("A","C")))
+
+epi.tests(cont.TabPFN.train, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+```{r}
+#Evaluate the sensitivity, specificity, PPV, NPV, accuracy on the test set
+
+TabPFN.pred.outcome.test <-ifelse(testset_predprobs_xgb_lgbm_tabnet_tabpfn$TabPFN_test > 0.5, "A", "C")
+
+cont.TabPFN.test <- table(TabPFN.pred.outcome.test, factor(testset_predprobs_xgb_lgbm_tabnet_tabpfn$outcome_test, levels = c("A","C")))
+
+epi.tests(cont.TabPFN.test, method = "exact", digits = 3, conf.level = 0.95)
+
+```
+
+```{r}
+sessionInfo()
+```
