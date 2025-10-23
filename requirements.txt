@@ -1,0 +1,17 @@
+bayesian-optimization==2.0.3
+lightgbm==4.5.0
+openpyxl
+scikit-learn==1.5.2
+shap==0.46.0
+xgboost==2.1.1
+jupyterlab==4.2.5
+matplotlib==3.9.2
+optuna==4.0.0
+pyro-ppl==1.9.1
+pytorch-tabnet==4.1.0
+tabpfn==2.0.6
+tabpfn_extensions==0.0.4
+rtdl_revisiting_models==0.0.2
+statsmodels==0.14.1
+torchvision==0.19.0
+wget==3.2
